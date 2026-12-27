@@ -23,7 +23,7 @@ def _decode_text(data: bytes) -> str:
       gbk/gb18030—— 中文 Windows 老文件常见编码
     全都失败就用 utf-8 强制解码（个别乱码也比报错退出好）。
     """
-    for enc in ("utf-8", "utf-8-sig", "gbk", "gb18030"):
+    for enc in ("utf-8-sig", "utf-8", "gbk", "gb18030"):
         try:
             return data.decode(enc)
         except UnicodeDecodeError:
