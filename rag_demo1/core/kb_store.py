@@ -203,11 +203,20 @@ class KnowledgeBaseManager:
         except Exception as e:
             return {"status": "error", "filename": filename, "chunks": 0, "message": f"向量化失败：{e}"}
 
-        # 5) 原件存一份，文件名带上 file_id 前缀，避免重名覆盖
+        # 5) 原件存一份，文件名带上 file_id 前缀，避免重名覆盖；
+        #    若原件落盘失败，回滚已写入的向量切片，避免留下界面不可见的孤立片段。
         stored_name = f"{file_id}_{_safe_name(filename)}"
-        (self._kb_dir(kb_id) / "files" / stored_name).write_bytes(data)
+        original_path = self._kb_dir(kb_id) / "files" / stored_name
+        try:
+            original_path.write_bytes(data)
+        except Exception as e:
+            try:
+                store._collection.delete(where={"file_id": file_id})
+            except Exception:
+                pass
+            return {"status": "error", "filename": filename, "chunks": 0, "message": f"原件保存失败，已回滚向量片段：{e}"}
 
-        # 6) 更新清单
+        # 6) 更新清单；写清单失败时同样回滚向量与原件（尽力而为）
         manifest["files"][file_id] = {
             "filename": filename,
             "stored_name": stored_name,
@@ -220,7 +229,19 @@ class KnowledgeBaseManager:
         }
         manifest["updated_at"] = uploaded_at
         manifest["embedding_signature"] = manifest.get("embedding_signature") or embedding_signature()
-        self._write_manifest(self._kb_dir(kb_id), manifest)
+        try:
+            self._write_manifest(self._kb_dir(kb_id), manifest)
+        except Exception as e:
+            try:
+                store._collection.delete(where={"file_id": file_id})
+            except Exception:
+                pass
+            try:
+                if original_path.exists():
+                    original_path.unlink()
+            except Exception:
+                pass
+            return {"status": "error", "filename": filename, "chunks": 0, "message": f"清单保存失败，已回滚向量与原件：{e}"}
 
         suffix = f"，其中 {ocr_page_count} 页为扫描页（已用 OCR 识别）" if ocr_page_count else ""
         return {
@@ -318,10 +339,19 @@ class KnowledgeBaseManager:
                 continue
 
             for doc, score in pairs:
-                key = doc.page_content[:80]
+                meta = doc.metadata or {}
+                # 跨库去重键：优先用稳定的来源标识（文件指纹 + 切片序号），
+                # 退化为整段内容哈希；不能用前 80 字前缀（开头相同的不同片段会误合并）。
+                file_id = meta.get("file_id")
+                if file_id is not None and meta.get("chunk_index") is not None:
+                    key = f"id:{file_id}:{meta.get('chunk_index')}"
+                elif meta.get("md5") and meta.get("chunk_index") is not None:
+                    key = f"md5:{meta.get('md5')}:{meta.get('chunk_index')}"
+                else:
+                    key = "content:" + _md5_hex(doc.page_content.encode("utf-8"))
                 item = {
                     "content": doc.page_content,
-                    "metadata": doc.metadata,
+                    "metadata": meta,
                     "score": float(score) if score is not None else 0.0,
                     "kb_id": kb_id,
                 }
