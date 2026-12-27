@@ -1,0 +1,25 @@
+// Reliability kernel (trial, NOT enabled by default).
+// Pure functions that mirror the retry/budget policy used on the Python side.
+// On Linux `cargo rattle prove` should discharge these contracts; on Windows
+// `cargo rattle check/build` only do type + runtime checks (see docs/rattle_adoption.md).
+#![targets("x86_64-linux", "x86_64-windows")]
+
+/// Clamp `next` to `limit`, returning `limit` if `next > limit`.
+#[total]
+pub fn clamp_backoff(next: u32, limit: u32) -> u32
+    ensures { result <= limit }
+{
+    if next < limit { next } else { limit }
+}
+
+/// Remaining budget after taking `cost` from `budget` (saturating at 0).
+#[total]
+pub fn remaining_budget(budget: u32, cost: u32) -> u32
+    ensures { result <= budget }
+{
+    if cost >= budget {
+        0
+    } else {
+        budget - cost
+    }
+}

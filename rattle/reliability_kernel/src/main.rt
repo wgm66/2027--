@@ -1,0 +1,51 @@
+#![targets("x86_64-linux", "x86_64-windows")]
+
+fn backoff_seconds(attempt: u32, limit: u32) -> u32 {
+    let mut delay: u32 = 1;
+    let mut i: u32 = 0;
+    while i < attempt {
+        if delay < limit {
+            delay = delay * 2;
+            if delay > limit {
+                delay = limit;
+            }
+        } else {
+            delay = limit;
+        }
+        i += 1;
+    }
+    if delay > limit {
+        limit
+    } else {
+        delay
+    }
+}
+
+fn remaining_budget(budget: u32, cost: u32) -> u32 {
+    if cost >= budget {
+        0
+    } else {
+        budget - cost
+    }
+}
+
+fn main() {
+    let exe = std::env::args().nth(1).unwrap_or_else(|| String::new());
+    let mut ok = true;
+    if exe.is_empty() {
+        println!("backoff={} remaining={}", backoff_seconds(3, 8), remaining_budget(100, 40));
+        return;
+    }
+    // 由 Python 测试脚本或 CI 传入参数：用程序输出与 Python 参考实现逐项比对。
+    let cases: [(u32, u32); 4] = [(0, 8), (1, 8), (3, 8), (4, 8)];
+    for (attempt, limit) in cases {
+        println!("backoff {} {} -> {}", attempt, limit, backoff_seconds(attempt, limit));
+    }
+    println!("remaining 100 40 -> {}", remaining_budget(100, 40));
+    let status = std::process::Command::new(&exe).status();
+    println!("spawned {:?}", status);
+    if !ok {
+        ok = false;
+    }
+    let _ = ok;
+}

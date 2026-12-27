@@ -1,0 +1,12 @@
+{
+  "name": "reliability_kernel",
+  "version": "0.1.0",
+  "crates": {
+    "reliability_kernel": {
+      "path": ".",
+      "deps": [
+        "std"
+      ]
+    }
+  }
+}

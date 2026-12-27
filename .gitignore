@@ -3,3 +3,11 @@
 /.venv
 /rag
 /Rubik机器人AI语音交互学习指南.docx
+.pytest_cache/
+.hypothesis/
+.coverage
+htmlcov/
+coverage.xml
+mypy_cache/
+.ruff_cache/
+
