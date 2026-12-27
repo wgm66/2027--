@@ -44,25 +44,36 @@ class RagService:
         这一步纯字符串处理，不花 token，能有效避免"资料一多、提示词爆掉、
         模型开始自由发挥"的问题。注意：只裁剪喂给模型的内容，向量库里的切片一个都不动。
         """
+        # 把每个资料块拼成完整字符串再算长度，保证加入分隔符后总长仍 <= MAX_CONTEXT_CHARS。
         parts: list[str] = []
         sources: list[dict] = []
         used = 0
+        MAX_TOTAL = config.MAX_CONTEXT_CHARS
+        MIN_KEEP = getattr(config, "MIN_SNIPPET_KEEP", 80)
 
         for index, hit in enumerate(hits, start=1):
             content = hit["content"].strip().replace("\n\n", "\n")
             if len(content) > config.MAX_SNIPPET_CHARS:
-                content = content[: config.MAX_SNIPPET_CHARS] + "……（后文略）"
-
+                content = content[: config.MAX_SNIPPET_CHARS]
             meta = hit.get("metadata", {})
             filename = meta.get("filename") or meta.get("source") or "未知文件"
             page = int(meta.get("page") or 0)
             location = f"{filename} 第{page}页" if page else filename
+            header = f"【资料{index}】（来源：{location}，相关度 {hit['score']:.2f}）\n"
 
-            block = f"【资料{index}】（来源：{location}，相关度 {hit['score']:.2f}）\n{content}\n"
-            if used + len(block) > config.MAX_CONTEXT_CHARS:
-                break
+            sep = "\n" if parts else ""     # 与已有内容之间的分隔
+            suffix = "……（后文略）"
+            available = MAX_TOTAL - used - len(sep) - len(header) - len(suffix)
+            if available < MIN_KEEP:
+                # 预算不足一段的最小正文时跳过本段，继续尝试后面的短片段
+                continue
+            if len(content) > available:
+                snippet = content[:available] + suffix
+            else:
+                snippet = content
+            block = f"{sep}{header}{snippet}"
             parts.append(block)
-            used += len(block)
+            used += len(sep) + len(block)
             sources.append(
                 {
                     "index": index,
@@ -70,11 +81,11 @@ class RagService:
                     "page": page,
                     "location": location,
                     "score": round(hit["score"], 3),
-                    "snippet": content[:200],
+                    "snippet": snippet[:200],
                 }
             )
 
-        return "\n".join(parts), sources
+        return "".join(parts), sources
 
     # ---------------- 问答（供 Agent 工具调用） ----------------
     def answer(self, query: str, kb_ids: list[str], k: int | None = None) -> dict:
