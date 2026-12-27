@@ -1,0 +1,38 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "rag_demo1"]
+addopts = "-ra --strict-markers"
+markers = [
+    "unit: pure offline unit tests with fake external dependencies",
+    "e2e: end-to-end tests that need real model API keys / network (skipped by default)",
+]
+filterwarnings = [
+    "ignore::DeprecationWarning",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+extend-exclude = ["data", "chat_history", "logs", "rattle"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.10"
+ignore_missing_imports = true
+mypy_path = "."
+files = ["rag_demo1/core"]
+
+[tool.coverage.run]
+source = ["rag_demo1/core"]
+omit = ["rag_demo1/core/ocr.py"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+exclude_lines = [
+    "pragma: no cover",
+    "if __name__ == \"__main__\":",
+]
